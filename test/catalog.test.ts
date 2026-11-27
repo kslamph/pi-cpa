@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-	apiMix,
 	chatModels,
 	classifyApi,
 	enabledChoices,
@@ -75,13 +74,6 @@ describe("specFor", () => {
 		expect(spec.maxTokens).toBe(128_000);
 		expect(spec.cost).toMatchObject({ input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 });
 		expect(spec.compat).toBeDefined();
-	});
-
-	it("drops the compat block when a protocol override crosses protocols", () => {
-		const spec = specFor("claude-opus-5-5", undefined, "openai-completions");
-		expect(spec.api).toBe("openai-completions");
-		expect(spec.compat).toBeUndefined();
-		expect(spec.contextWindow).toBe(1_000_000);
 	});
 
 	it("falls back to family rules for an unknown member of a known family", () => {
@@ -179,27 +171,12 @@ describe("selection", () => {
 		expect(unavailableChoices(selected, catalog)).toEqual(["blocked-model"]);
 	});
 
-	it("honors a saved protocol override", () => {
-		const selected: CpaSettings = {
-			...settings,
-			models: [{ id: "claude-opus-5-5", api: "openai-responses" }],
-		};
-		expect(registeredSpecs(selected, catalog)[0]?.api).toBe("openai-responses");
-	});
 });
 
 describe("sortSpecs", () => {
 	it("orders vendors as configured, then the default lineup", () => {
 		const specs = ["glm-5.4", "gpt-6.2-astra", "deepseek-v4.1-flash", "claude-opus-5-5"].map((id) => specFor(id));
 		expect(sortSpecs(specs).map((spec) => spec.vendor)).toEqual(["DeepSeek", "OpenAI", "Anthropic", "Zhipu"]);
-	});
-});
-
-describe("apiMix", () => {
-	it("summarizes the protocols in use", () => {
-		const specs = ["claude-opus-5-5", "gpt-6.2-astra", "deepseek-v4.1-flash", "glm-5.4"].map((id) => specFor(id));
-		expect(apiMix(specs)).toBe("responses 1 · messages 1 · chat 2");
-		expect(apiMix([])).toBe("");
 	});
 });
 

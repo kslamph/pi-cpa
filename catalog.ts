@@ -674,7 +674,7 @@ function builtinModel(id: string): Model<Api> | undefined {
  *
  * Claude speaks Messages and GPT-6/Codex speak Responses natively; everything
  * else is safest over Chat Completions, which CPA translates for every upstream.
- * The selector's `p` key exists because this is a heuristic, not a contract.
+ * Only ids missing from the tuned table reach this heuristic.
  */
 export function classifyApi(id: string, ownedBy?: string): CpaApi {
 	const lower = id.toLowerCase();
@@ -752,14 +752,13 @@ function fromFamily(id: string, family: FamilyRule, api: CpaApi, source: MetaSou
 }
 
 /**
- * Resolve one catalog id into the full spec. `apiOverride` wins over the
- * heuristic, and a compat block is dropped when the override crosses protocols.
+ * Resolve one catalog id into the full spec. The protocol is never chosen by
+ * the user: a tuned row records the one verified for this proxy, and anything
+ * else falls back to the heuristic.
  */
-export function specFor(id: string, ownedBy?: string, apiOverride?: CpaApi): CpaModelSpec {
+export function specFor(id: string, ownedBy?: string): CpaModelSpec {
 	const known = KNOWN[id];
-	// A tuned row already records the protocol that was verified for this proxy,
-	// so it outranks the heuristic; only an explicit override outranks the row.
-	const api = apiOverride ?? known?.api ?? classifyApi(id, ownedBy);
+	const api = known?.api ?? classifyApi(id, ownedBy);
 	if (known) {
 		const compat = known.api === api ? known.compat : undefined;
 		return {
@@ -848,7 +847,7 @@ export function registeredSpecs(settings: CpaSettings, catalog: CpaCatalog | und
 	for (const choice of enabledChoices(settings, catalog)) {
 		const entry = byId.get(choice.id);
 		if (!entry) continue;
-		specs.push(specFor(choice.id, entry.ownedBy, choice.api));
+		specs.push(specFor(choice.id, entry.ownedBy));
 	}
 	return specs;
 }
@@ -953,19 +952,4 @@ export async function fetchCatalog(
 		clearTimeout(timer);
 		signal?.removeEventListener("abort", forwardAbort);
 	}
-}
-
-/** Human-readable protocol mix for the status panel. */
-export function apiMix(specs: readonly CpaModelSpec[]): string {
-	const counts: Record<CpaApi, number> = {
-		"openai-completions": 0,
-		"openai-responses": 0,
-		"anthropic-messages": 0,
-	};
-	for (const spec of specs) counts[spec.api] += 1;
-	const parts: string[] = [];
-	if (counts["openai-responses"]) parts.push(`responses ${counts["openai-responses"]}`);
-	if (counts["anthropic-messages"]) parts.push(`messages ${counts["anthropic-messages"]}`);
-	if (counts["openai-completions"]) parts.push(`chat ${counts["openai-completions"]}`);
-	return parts.join(" · ");
 }

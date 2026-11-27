@@ -61,7 +61,7 @@ describe("statusLines", () => {
 		expect(lines[0]).toBe("endpoint   https://cpa.c2ph.com");
 		expect(lines[1]).toBe("key        sk-…4d2f");
 		expect(lines[2]).toContain("2 models · 1 min ago");
-		expect(lines[3]).toBe("registered 2 (responses 1 · messages 1)");
+		expect(lines[3]).toBe("registered 2");
 	});
 
 	it("warns when there is no key", () => {
@@ -81,7 +81,7 @@ describe("statusLines", () => {
 			}),
 		);
 		expect(lines.some((line) => line.startsWith("! 1 selected model is not available"))).toBe(true);
-		expect(lines[3]).toBe("registered 1 (messages 1)");
+		expect(lines[3]).toBe("registered 1");
 	});
 
 	it("flags new models and a models.json conflict", () => {

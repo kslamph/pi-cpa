@@ -1,6 +1,6 @@
 {
 	"name": "pi-cpa",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "pi provider for CLIProxyAPI (CPA) endpoints: one /cpa panel to enter the key, pick the models that key can use, and keep the lineup in sync",
 	"author": "kslamph",
 	"repository": {

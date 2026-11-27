@@ -18,23 +18,9 @@ import { dirname, join } from "node:path";
 /** The three wire protocols this provider speaks. */
 export type CpaApi = "openai-completions" | "openai-responses" | "anthropic-messages";
 
-export const CPA_APIS: readonly CpaApi[] = ["openai-completions", "openai-responses", "anthropic-messages"];
-
-/** Short label for the selector row and status line. */
-export const API_LABEL: Readonly<Record<CpaApi, string>> = {
-	"openai-completions": "chat",
-	"openai-responses": "responses",
-	"anthropic-messages": "messages",
-};
-
-export function isCpaApi(value: unknown): value is CpaApi {
-	return typeof value === "string" && (CPA_APIS as readonly string[]).includes(value);
-}
-
-/** One enabled model. `api` is present only when the user overrode the heuristic. */
+/** One enabled model. The protocol comes from the preset, never from the user. */
 export interface CpaModelChoice {
 	id: string;
-	api?: CpaApi;
 }
 
 /** One entry of the key-scoped `GET /v1/models` catalog. */
@@ -166,7 +152,7 @@ function dedupeChoices(choices: readonly CpaModelChoice[]): CpaModelChoice[] {
 	for (const choice of choices) {
 		if (!choice.id || seen.has(choice.id)) continue;
 		seen.add(choice.id);
-		out.push(choice.api ? { id: choice.id, api: choice.api } : { id: choice.id });
+		out.push({ id: choice.id });
 	}
 	return out;
 }
@@ -184,9 +170,9 @@ export function loadSettings(): CpaSettings {
 			const models: CpaModelChoice[] = [];
 			for (const item of raw.models) {
 				if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-				const entry = item as { id?: unknown; api?: unknown };
+				const entry = item as { id?: unknown };
 				if (typeof entry.id !== "string" || !entry.id.trim()) continue;
-				models.push(isCpaApi(entry.api) ? { id: entry.id.trim(), api: entry.api } : { id: entry.id.trim() });
+				models.push({ id: entry.id.trim() });
 			}
 			out.models = dedupeChoices(models);
 		}

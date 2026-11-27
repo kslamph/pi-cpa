@@ -11,20 +11,16 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { CURSOR_MARKER, Input, Key, matchesKey, renderFakeCursor, truncateToWidth } from "@earendil-works/pi-tui";
 import {
-	API_LABEL,
 	DEFAULT_MODELS,
 	PROVIDER_NAME,
 	maskKey,
-	type CpaApi,
 	type CpaCatalog,
 	type CpaCatalogEntry,
 	type CpaModelChoice,
 	type CpaSettings,
 } from "./config.ts";
 import {
-	apiMix,
 	chatModels,
-	classifyApi,
 	registeredSpecs,
 	sortSpecs,
 	specFor,
@@ -85,12 +81,11 @@ export function statusLines(deps: CpaUiDeps): string[] {
 	const settings = deps.settings();
 	const catalog = deps.catalog();
 	const specs = registeredSpecs(settings, catalog);
-	const mix = apiMix(specs);
 	const lines = [
 		`endpoint   ${settings.endpoint}`,
 		`key        ${maskKey(settings.apiKey)}`,
 		`catalog    ${catalog ? `${chatModels(catalog).length} models · ${timeAgo(catalog.fetchedAt)}` : "not read yet"}`,
-		`registered ${specs.length}${mix ? ` (${mix})` : ""}`,
+		`registered ${specs.length}`,
 	];
 	if (!settings.apiKey) {
 		lines.push("! no key — Auth → Login");
@@ -135,13 +130,6 @@ function bullets(theme: { fg(color: string, text: string): string }, width: numb
 
 // ── models selector ───────────────────────────────────────────────────────────
 
-const API_CYCLE: readonly CpaApi[] = ["openai-completions", "openai-responses", "anthropic-messages"];
-
-function nextApi(api: CpaApi): CpaApi {
-	const index = API_CYCLE.indexOf(api);
-	return API_CYCLE[(index + 1) % API_CYCLE.length]!;
-}
-
 export interface ModelsRow {
 	spec: CpaModelSpec;
 	checked: boolean;
@@ -159,10 +147,6 @@ export function modelRows(
 function openModels(ctx: CommandContext, deps: CpaUiDeps, revalidate = true): Promise<void> {
 	// The catalog is key-scoped and changes without notice, so reading it here is
 	// the only refresh path: opening the picker always asks the endpoint again.
-	const overrides = new Map<string, CpaApi>(
-		(deps.settings().models ?? []).flatMap((choice) => (choice.api ? [[choice.id, choice.api] as const] : [])),
-	);
-	const ownedBy = new Map<string, string | undefined>();
 	let entries: CpaCatalogEntry[] = [];
 	let specs: CpaModelSpec[] = [];
 	let vendors: string[] = [];
@@ -175,8 +159,7 @@ function openModels(ctx: CommandContext, deps: CpaUiDeps, revalidate = true): Pr
 
 	const load = (): void => {
 		entries = chatModels(deps.catalog());
-		for (const entry of entries) ownedBy.set(entry.id, entry.ownedBy);
-		specs = sortSpecs(entries.map((entry) => specFor(entry.id, entry.ownedBy, overrides.get(entry.id))));
+		specs = sortSpecs(entries.map((entry) => specFor(entry.id, entry.ownedBy)));
 		vendors = [...new Set(specs.map((spec) => spec.vendor))];
 		newIds = new Set(deps.newModels());
 		const settings = deps.settings();
@@ -205,10 +188,6 @@ function openModels(ctx: CommandContext, deps: CpaUiDeps, revalidate = true): Pr
 			});
 		}
 		const rowsFor = (): CpaModelSpec[] => specs.filter((spec) => spec.vendor === vendors[vendorIdx]);
-		const rebuild = (): void => {
-			specs = sortSpecs(entries.map((entry) => specFor(entry.id, entry.ownedBy, overrides.get(entry.id))));
-			cursor = Math.min(cursor, Math.max(0, rowsFor().length - 1));
-		};
 		const toggle = (id: string): void => {
 			if (checked.has(id)) checked.delete(id);
 			else checked.add(id);
@@ -218,10 +197,7 @@ function openModels(ctx: CommandContext, deps: CpaUiDeps, revalidate = true): Pr
 			saving = true;
 			const choices: CpaModelChoice[] = [];
 			for (const spec of specs) {
-				if (!checked.has(spec.id)) continue;
-				const override = overrides.get(spec.id);
-				const automatic = classifyApi(spec.id, ownedBy.get(spec.id));
-				choices.push(override && override !== automatic ? { id: spec.id, api: override } : { id: spec.id });
+				if (checked.has(spec.id)) choices.push({ id: spec.id });
 			}
 			void deps.saveModels(choices).finally(close);
 		};
@@ -259,22 +235,20 @@ function openModels(ctx: CommandContext, deps: CpaUiDeps, revalidate = true): Pr
 					const pointer = index === cursor ? theme.fg("accent", "❯") : " ";
 					const box = row.checked ? theme.fg("accent", "[×]") : theme.fg("muted", "[ ]");
 					const id = row.spec.id.padEnd(idWidth);
-					const api = API_LABEL[row.spec.api].padEnd(10);
+					const vision = row.spec.input.includes("image") ? theme.fg("accent", "◉") : " ";
 					const ctxWindow = formatTokens(row.spec.contextWindow).padEnd(5);
 					const out = formatTokens(row.spec.maxTokens).padEnd(5);
-					const markers: string[] = [];
-					if (row.isNew) markers.push(theme.fg("success", "new"));
-					if (row.spec.metaSource === "family" || row.spec.metaSource === "generic") markers.push(theme.fg("muted", "~"));
-					add(` ${pointer} ${box} ${id}  ${api} ${ctxWindow} ${out}  ${markers.join(" ")}`);
+					const fresh = row.isNew ? theme.fg("success", "new") : "";
+					add(` ${pointer} ${box} ${id}  ${vision}  ${ctxWindow} ${out}  ${fresh}`);
 				});
 				add();
-				add(` ${theme.fg("muted", "~ estimated metadata (not in the known table or pi's catalog)")}`);
+				add(` ${theme.fg("muted", "◉ accepts images")}`);
 				if (error) add(` ${theme.fg("warning", `catalog: ${error} — showing the last snapshot`)}`);
 				lines.push(
 					...footer(
 						theme,
 						w,
-						`←/→ vendor · ↑/↓ move · space toggle · a all · p protocol · enter save (${checked.size} on) · esc cancel`,
+						`←/→ vendor · ↑/↓ move · space toggle · a all · enter save (${checked.size} on) · esc cancel`,
 					),
 				);
 				return lines;
@@ -309,15 +283,6 @@ function openModels(ctx: CommandContext, deps: CpaUiDeps, revalidate = true): Pr
 					for (const id of ids) {
 						if (allOn) checked.delete(id);
 						else checked.add(id);
-					}
-				} else if (data === "p") {
-					const spec = visible[cursor];
-					if (spec) {
-						const api = nextApi(spec.api);
-						const automatic = classifyApi(spec.id, ownedBy.get(spec.id));
-						if (api === automatic) overrides.delete(spec.id);
-						else overrides.set(spec.id, api);
-						rebuild();
 					}
 				} else if (matchesKey(data, Key.return)) {
 					save();

@@ -24,13 +24,11 @@ To try it for one run without installing: `pi -e npm:pi-cpa`.
 
 1. Run `/cpa`.
 2. On a fresh install the panel opens the **Login** form first: paste the key and press enter. It is checked against `GET /v1/models` before anything is saved. The endpoint is not edited here — it defaults to `https://cpa.c2ph.com`, and `endpoint` in `cpa.json` is the only way to point the provider at another server. Once a key is saved, **Auth** shows a single **Logout** row instead of **Login**, which forgets the key and the catalog snapshot.
-3. The **Models** picker opens next. `←`/`→` switch vendor tabs, `↑`/`↓` move, `space` toggles a model, `a` toggles the whole tab, and `enter` saves the lineup.
-4. Press `p` on a row to cycle its wire protocol (`chat` → `responses` → `messages`). The heuristic is right for Claude and GPT-6/Codex; override it for anything unusual. Gemini ids use `chat` here even if a hand-written config routed them through Google's native API — this provider does not speak that protocol.
-5. Opening **Models** re-reads what the key can use, so there is no separate refresh action. New ids are badged `new` in the picker; if the read fails, the last snapshot is shown with the error.
+3. The **Models** picker opens next. `←`/`→` switch vendor tabs, `↑`/`↓` move, `space` toggles a model, `a` toggles the whole tab, and `enter` saves the lineup. A `◉` marks models that accept images.
+4. Opening **Models** re-reads what the key can use, so there is no separate refresh action. New ids are badged `new` in the picker; if the read fails, the last snapshot is shown with the error.
 
 Where available, model limits and **list prices** come from vendor entries in pi's generated catalog, so cost estimates approximate normal API rates rather than CPA charges. Other entries retain tuned values or estimates; they are not necessarily official prices. Thinking levels and compatibility flags are tuned for this proxy.
 
-`~` next to a row means its numbers are a guess: the id is in neither the tuned table nor a first-party catalog entry, so a family rule or the generic default supplied them.
 
 Only models present in the key's catalog are ever registered: a model the key cannot use is never offered to pi, so a 403 at request time is not the first sign of a bad selection.
 

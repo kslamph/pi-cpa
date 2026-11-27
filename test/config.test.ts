@@ -86,7 +86,7 @@ describe("settings persistence", () => {
 		const settings: CpaSettings = {
 			endpoint: "https://cpa.c2ph.com",
 			apiKey: "sk-test-key",
-			models: [{ id: "claude-opus-5-5" }, { id: "gpt-6.2-astra", api: "openai-completions" }],
+			models: [{ id: "claude-opus-5-5" }, { id: "gpt-6.2-astra" }],
 			catalog: { fetchedAt: 1_700_000_000_000, models: [{ id: "claude-opus-5-5", ownedBy: "anthropic" }] },
 		};
 		saveSettings(settings);
@@ -110,13 +110,13 @@ describe("settings persistence", () => {
 			settingsPath(),
 			JSON.stringify({
 				endpoint: "https://cpa.c2ph.com/v1",
-				models: [{ id: "a" }, { id: "a", api: "nonsense" }, { id: "" }, 7, { id: "b", api: "openai-responses" }],
+				models: [{ id: "a" }, { id: "a" }, { id: "" }, 7, { id: "b", api: "openai-responses" }],
 			}),
 			"utf8",
 		);
 		expect(loadSettings()).toEqual({
 			endpoint: "https://cpa.c2ph.com",
-			models: [{ id: "a" }, { id: "b", api: "openai-responses" }],
+			models: [{ id: "a" }, { id: "b" }],
 		});
 	});
 
