@@ -15,11 +15,10 @@ There is exactly one command. Connection, model choice, refresh and key removal 
 ## Install
 
 ```bash
-pi install /path/to/pi-cpa        # local checkout, loaded in place
-pi -e /path/to/pi-cpa/index.ts    # try it for one run, no install
+pi install npm:pi-cpa
 ```
 
-An npm or git source will be listed here once the package is published.
+To try it for one run without installing: `pi -e npm:pi-cpa`.
 
 ## Usage
 
@@ -29,7 +28,7 @@ An npm or git source will be listed here once the package is published.
 4. Press `p` on a row to cycle its wire protocol (`chat` → `responses` → `messages`). The heuristic is right for Claude and GPT-6/Codex; override it for anything unusual. Gemini ids use `chat` here even if a hand-written config routed them through Google's native API — this provider does not speak that protocol.
 5. **Refresh catalog** re-reads what the key can use. New ids are badged `new` in the picker.
 
-Every known model carries the vendor's published context window, output limit and **list price**, so pi's cost estimate for a session reads as if you paid normal API rates — useful when CPA's own pricing differs or is free. Thinking levels and compatibility flags stay as tuned against this proxy, because the vendor catalogs describe their own endpoint, not this one.
+Where available, model limits and **list prices** come from vendor entries in pi's generated catalog, so cost estimates approximate normal API rates rather than CPA charges. Other entries retain tuned values or estimates; they are not necessarily official prices. Thinking levels and compatibility flags are tuned for this proxy.
 
 `~` next to a row means its numbers are a guess: the id is in neither the tuned table nor a first-party catalog entry, so a family rule or the generic default supplied them.
 
@@ -58,7 +57,7 @@ Nothing else is needed: no environment variable for the key, no `models.json` ed
 
 ```bash
 pi update --extensions     # update installed packages
-pi remove <source>         # uninstall
+pi remove npm:pi-cpa      # uninstall
 pi config                  # enable or disable the extension
 ```
 
