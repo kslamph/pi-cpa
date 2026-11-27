@@ -66,7 +66,7 @@ describe("statusLines", () => {
 
 	it("warns when there is no key", () => {
 		const lines = statusLines(deps({ state: { endpoint: "https://cpa.c2ph.com" } }));
-		expect(lines).toContain("! no key — enter it in Connection");
+		expect(lines).toContain("! no key — Auth → Login");
 	});
 
 	it("warns about selected models this key cannot use", () => {

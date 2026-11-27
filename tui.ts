@@ -4,19 +4,20 @@
  * The panel answers three questions in the order a new user has them: what am I
  * connected to, which models may this key use, and what is registered right
  * now. There are no subcommands on purpose: `/cpa` opens the panel, and every
- * action (connect, pick models, refresh, remove the key) lives inside it.
+ * action (log in, log out, pick models) lives inside it. The catalog is read
+ * when the picker opens, so nothing has to be refreshed by hand.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Input, Key, matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
+import { CURSOR_MARKER, Input, Key, matchesKey, renderFakeCursor, truncateToWidth } from "@earendil-works/pi-tui";
 import {
 	API_LABEL,
 	DEFAULT_MODELS,
-	normalizeEndpoint,
 	PROVIDER_NAME,
 	maskKey,
 	type CpaApi,
 	type CpaCatalog,
+	type CpaCatalogEntry,
 	type CpaModelChoice,
 	type CpaSettings,
 } from "./config.ts";
@@ -92,9 +93,9 @@ export function statusLines(deps: CpaUiDeps): string[] {
 		`registered ${specs.length}${mix ? ` (${mix})` : ""}`,
 	];
 	if (!settings.apiKey) {
-		lines.push("! no key — enter it in Connection");
+		lines.push("! no key — Auth → Login");
 	} else if (!catalog) {
-		lines.push("! catalog not read yet — refresh");
+		lines.push("! catalog not read yet — open Models");
 	}
 	const unavailable = unavailableChoices(settings, catalog);
 	if (unavailable.length > 0) {
@@ -132,25 +133,6 @@ function bullets(theme: { fg(color: string, text: string): string }, width: numb
 	});
 }
 
-/** A read-only notice panel; enter/esc closes. */
-function messagePanel(ctx: CommandContext, title: string, body: string): Promise<void> {
-	return ctx.ui.custom<void>((tui, theme, _kb, done) => {
-		return {
-			render(width: number) {
-				const w = Math.max(10, width);
-				const lines = [...header(theme, w, title), "", ...body.split("\n").map((line) => truncateToWidth(` ${line}`, w))];
-				lines.push(...footer(theme, w, "enter · esc close"));
-				return lines;
-			},
-			invalidate() {},
-			handleInput(data: string) {
-				if (matchesKey(data, Key.return) || matchesKey(data, Key.escape)) done();
-				else tui.requestRender();
-			},
-		};
-	});
-}
-
 // ── models selector ───────────────────────────────────────────────────────────
 
 const API_CYCLE: readonly CpaApi[] = ["openai-completions", "openai-responses", "anthropic-messages"];
@@ -174,33 +156,54 @@ export function modelRows(
 	return specs.map((spec) => ({ spec, checked: checked.has(spec.id), isNew: newIds.has(spec.id) }));
 }
 
-function openModels(ctx: CommandContext, deps: CpaUiDeps): Promise<void> {
-	const entries = chatModels(deps.catalog());
-	if (entries.length === 0) {
-		return messagePanel(
-			ctx,
-			`${PROVIDER_NAME.toLowerCase()} · models`,
-			"No chat models yet.\nRefresh the connection first: /cpa → Connection → enter the key.",
-		);
-	}
-
-	const settings = deps.settings();
+function openModels(ctx: CommandContext, deps: CpaUiDeps, revalidate = true): Promise<void> {
+	// The catalog is key-scoped and changes without notice, so reading it here is
+	// the only refresh path: opening the picker always asks the endpoint again.
 	const overrides = new Map<string, CpaApi>(
-		(settings.models ?? []).flatMap((choice) => (choice.api ? [[choice.id, choice.api] as const] : [])),
+		(deps.settings().models ?? []).flatMap((choice) => (choice.api ? [[choice.id, choice.api] as const] : [])),
 	);
-	const ownedBy = new Map(entries.map((entry) => [entry.id, entry.ownedBy]));
-	let specs = sortSpecs(entries.map((entry) => specFor(entry.id, entry.ownedBy, overrides.get(entry.id))));
-	const vendors = [...new Set(specs.map((spec) => spec.vendor))];
-	const newIds = new Set(deps.newModels());
-	const initial = settings.models
-		? settings.models.map((choice) => choice.id)
-		: DEFAULT_MODELS.filter((id) => entries.some((entry) => entry.id === id));
-	const checked = new Set(initial);
+	const ownedBy = new Map<string, string | undefined>();
+	let entries: CpaCatalogEntry[] = [];
+	let specs: CpaModelSpec[] = [];
+	let vendors: string[] = [];
+	let newIds = new Set<string>();
+	const checked = new Set<string>();
 	let vendorIdx = 0;
 	let cursor = 0;
+	let loading = revalidate;
+	let error = "";
+
+	const load = (): void => {
+		entries = chatModels(deps.catalog());
+		for (const entry of entries) ownedBy.set(entry.id, entry.ownedBy);
+		specs = sortSpecs(entries.map((entry) => specFor(entry.id, entry.ownedBy, overrides.get(entry.id))));
+		vendors = [...new Set(specs.map((spec) => spec.vendor))];
+		newIds = new Set(deps.newModels());
+		const settings = deps.settings();
+		const selected = settings.models
+			? settings.models.map((choice) => choice.id)
+			: DEFAULT_MODELS.filter((id) => entries.some((entry) => entry.id === id));
+		for (const id of selected) checked.add(id);
+		loading = false;
+	};
+	if (!revalidate) load();
 
 	return ctx.ui.custom<void>((tui, theme, _kb, done) => {
 		let saving = false;
+		let closed = false;
+		const close = (): void => {
+			if (closed) return;
+			closed = true;
+			done();
+		};
+		if (revalidate) {
+			void deps.refresh().then((result) => {
+				if (closed) return;
+				if (!result.ok) error = result.error;
+				load();
+				tui.requestRender();
+			});
+		}
 		const rowsFor = (): CpaModelSpec[] => specs.filter((spec) => spec.vendor === vendors[vendorIdx]);
 		const rebuild = (): void => {
 			specs = sortSpecs(entries.map((entry) => specFor(entry.id, entry.ownedBy, overrides.get(entry.id))));
@@ -220,7 +223,7 @@ function openModels(ctx: CommandContext, deps: CpaUiDeps): Promise<void> {
 				const automatic = classifyApi(spec.id, ownedBy.get(spec.id));
 				choices.push(override && override !== automatic ? { id: spec.id, api: override } : { id: spec.id });
 			}
-			void deps.saveModels(choices).finally(() => done());
+			void deps.saveModels(choices).finally(close);
 		};
 
 		return {
@@ -229,6 +232,21 @@ function openModels(ctx: CommandContext, deps: CpaUiDeps): Promise<void> {
 				const lines: string[] = [];
 				const add = (line = ""): number => lines.push(truncateToWidth(line, w));
 				lines.push(...header(theme, w, `${PROVIDER_NAME.toLowerCase()} · models`));
+				if (loading) {
+					add();
+					add(` ${theme.fg("muted", "reading the catalog…")}`);
+					lines.push(...footer(theme, w, "esc cancel"));
+					return lines;
+				}
+				if (entries.length === 0) {
+					add();
+					const text = error
+						? `Could not read the catalog: ${error}`
+						: "This key has no chat models.\nCheck the key: /cpa → Auth → Login.";
+					for (const line of text.split("\n")) add(` ${line.startsWith("Check") ? theme.fg("muted", line) : line}`);
+					lines.push(...footer(theme, w, "enter · esc close"));
+					return lines;
+				}
 				const tabs = vendors
 					.map((vendor, index) => (index === vendorIdx ? theme.fg("accent", `[${vendor}]`) : theme.fg("muted", ` ${vendor} `)))
 					.join(" ");
@@ -251,6 +269,7 @@ function openModels(ctx: CommandContext, deps: CpaUiDeps): Promise<void> {
 				});
 				add();
 				add(` ${theme.fg("muted", "~ estimated metadata (not in the known table or pi's catalog)")}`);
+				if (error) add(` ${theme.fg("warning", `catalog: ${error} — showing the last snapshot`)}`);
 				lines.push(
 					...footer(
 						theme,
@@ -262,6 +281,14 @@ function openModels(ctx: CommandContext, deps: CpaUiDeps): Promise<void> {
 			},
 			invalidate() {},
 			handleInput(data: string) {
+				if (loading) {
+					if (matchesKey(data, Key.escape)) close();
+					return;
+				}
+				if (entries.length === 0) {
+					if (matchesKey(data, Key.escape) || matchesKey(data, Key.return)) close();
+					return;
+				}
 				const visible = rowsFor();
 				if (matchesKey(data, Key.left)) {
 					vendorIdx = (vendorIdx + vendors.length - 1) % vendors.length;
@@ -296,7 +323,7 @@ function openModels(ctx: CommandContext, deps: CpaUiDeps): Promise<void> {
 					save();
 					return;
 				} else if (matchesKey(data, Key.escape)) {
-					done();
+					close();
 					return;
 				}
 				tui.requestRender();
@@ -305,110 +332,136 @@ function openModels(ctx: CommandContext, deps: CpaUiDeps): Promise<void> {
 	});
 }
 
-// ── connection form ───────────────────────────────────────────────────────────
+// ── auth panel ────────────────────────────────────────────────────────────────
 
 function maskValue(value: string): string {
 	return value ? "•".repeat(value.length) : "";
 }
 
-function openConnection(ctx: CommandContext, deps: CpaUiDeps, firstRun: boolean): Promise<boolean> {
-	return ctx.ui.custom<boolean>((tui, theme, _kb, done) => {
-		const endpoint = new Input({ placeholder: deps.settings().endpoint });
-		endpoint.setValue(deps.settings().endpoint);
-		const key = new Input({ placeholder: "paste the CPA API key" });
-		let focus = 0;
-		let busy = false;
-		let error = "";
+type AuthAction = "login" | "logout" | "close";
+
+/** One row: Login while no key is saved, Logout once one is. */
+function openAuth(ctx: CommandContext, deps: CpaUiDeps): Promise<AuthAction> {
+	return ctx.ui.custom<AuthAction>((tui, theme, _kb, done) => {
 		let closed = false;
-		const close = (value: boolean): void => {
+		const close = (action: AuthAction): void => {
 			if (closed) return;
 			closed = true;
-			done(value);
-		};
-		const submit = async (): Promise<void> => {
-			if (busy) return;
-			const endpointValue = normalizeEndpoint(endpoint.getValue());
-			if (!endpointValue) {
-				error = "that endpoint is not a valid http(s) URL";
-				tui.requestRender();
-				return;
-			}
-			const keyValue = key.getValue().trim();
-			if (!keyValue && !deps.settings().apiKey) {
-				error = "enter the API key";
-				tui.requestRender();
-				return;
-			}
-			busy = true;
-			error = "";
-			tui.requestRender();
-			const result = await deps.connect(endpointValue, keyValue || undefined);
-			busy = false;
-			if (!result.ok) {
-				error = result.error;
-				tui.requestRender();
-				return;
-			}
-			close(true);
+			done(action);
 		};
 
 		return {
 			render(width: number) {
 				const w = Math.max(10, width);
+				const settings = deps.settings();
+				const hasKey = Boolean(settings.apiKey);
 				const lines: string[] = [];
 				const add = (line = ""): number => lines.push(truncateToWidth(line, w));
-				lines.push(...header(theme, w, `${PROVIDER_NAME.toLowerCase()} · connection`));
+				lines.push(...header(theme, w, `${PROVIDER_NAME.toLowerCase()} · auth`));
 				add();
-				if (firstRun) {
-					add(` ${theme.fg("muted", "Enter the endpoint and the key you were given.")}`);
-					add(` ${theme.fg("muted", "The key is saved to the agent directory in cpa.json (0600).")}`);
-					add();
-				}
-				const label = (text: string, index: number): string =>
-					index === focus ? theme.fg("accent", text.padEnd(9)) : theme.fg("muted", text.padEnd(9));
-				const caret = theme.fg("accent", "▏");
-				const endpointText = endpoint.getValue();
-				const keyText = key.getValue();
-				const savedKey = Boolean(deps.settings().apiKey);
-				const keyShown = keyText
-					? `${maskValue(keyText)}${focus === 1 ? caret : ""}`
-					: savedKey
-						? theme.fg("muted", "saved — type to replace")
-						: theme.fg("muted", "not set");
-				add(` ${label("Endpoint", 0)}${endpointText || theme.fg("muted", deps.settings().endpoint)}${focus === 0 ? caret : ""}`);
-				add(` ${label("Key", 1)}${keyShown}`);
+				add(` ${theme.fg("muted", "key".padEnd(9))}${maskKey(settings.apiKey)}`);
 				add();
-				if (error) add(` ${theme.fg("error", error)}`);
-				if (busy) add(` ${theme.fg("muted", "checking the endpoint…")}`);
-				lines.push(...footer(theme, w, "tab switch · enter save · esc cancel"));
+				const label = hasKey ? "Logout" : "Login";
+				const hint = hasKey ? "forget the saved key" : "paste the API key you were given";
+				add(` ${theme.fg("accent", "❯")} ${theme.fg("accent", label.padEnd(16))} ${theme.fg("muted", hint)}`);
+				add();
+				add(` ${theme.fg("muted", "The endpoint is read from cpa.json — edit that file to use another server.")}`);
+				lines.push(...footer(theme, w, "enter select · esc close"));
 				return lines;
 			},
 			invalidate() {},
 			handleInput(data: string) {
-				if (matchesKey(data, Key.escape)) {
-					close(false);
-					return;
-				}
-				if (matchesKey(data, Key.tab) || matchesKey(data, Key.up) || matchesKey(data, Key.down)) {
-					focus = focus === 0 ? 1 : 0;
-					tui.requestRender();
-					return;
-				}
 				if (matchesKey(data, Key.return)) {
-					void submit();
+					close(deps.settings().apiKey ? "logout" : "login");
 					return;
 				}
-				if (focus === 0) endpoint.handleInput(data);
-				else key.handleInput(data);
-				tui.requestRender();
+				if (matchesKey(data, Key.escape)) close("close");
 			},
 		};
 	});
 }
 
+/** The paste form: one masked field, enter saves, esc goes back. */
+function openLogin(ctx: CommandContext, deps: CpaUiDeps, firstRun: boolean): Promise<boolean> {
+	return ctx.ui.custom<boolean>(
+		(tui, theme, _kb, done) => {
+			const input = new Input({ placeholder: "paste the API key" });
+			let busy = false;
+			let error = "";
+			let closed = false;
+			const close = (value: boolean): void => {
+				if (closed) return;
+				closed = true;
+				done(value);
+			};
+			const submit = async (): Promise<void> => {
+				if (busy) return;
+				const value = input.getValue().trim();
+				if (!value) {
+					error = "paste the API key first";
+					tui.requestRender();
+					return;
+				}
+				busy = true;
+				error = "";
+				tui.requestRender();
+				const result = await deps.connect(deps.settings().endpoint, value);
+				busy = false;
+				if (!result.ok) {
+					error = result.error;
+					tui.requestRender();
+					return;
+				}
+				close(true);
+			};
+
+			const component = {
+				focused: true,
+				render(width: number) {
+					const w = Math.max(10, width);
+					const lines: string[] = [];
+					const add = (line = ""): number => lines.push(truncateToWidth(line, w));
+					lines.push(...header(theme, w, `${PROVIDER_NAME.toLowerCase()} · login`));
+					add();
+					add(` ${theme.fg("muted", `Paste the API key for ${deps.settings().endpoint}.`)}`);
+					add(` ${theme.fg("muted", "It is saved to cpa.json (0600) in the agent directory.")}`);
+					if (firstRun) add(` ${theme.fg("muted", "To use another server, set endpoint in that file first.")}`);
+					add();
+					const caret = component.focused ? `${CURSOR_MARKER}${renderFakeCursor(" ")}` : "";
+					const value = input.getValue();
+					const shown = value
+						? `${maskValue(value)}${caret}`
+						: `${theme.fg("muted", "paste the key here")}${caret}`;
+					add(` ${theme.fg("accent", "Key".padEnd(6))}${shown}`);
+					add();
+					if (error) add(` ${theme.fg("error", error)}`);
+					if (busy) add(` ${theme.fg("muted", "checking the key…")}`);
+					lines.push(...footer(theme, w, "enter save · esc back"));
+					return lines;
+				},
+				invalidate() {},
+				handleInput(data: string) {
+					if (matchesKey(data, Key.escape)) {
+						close(false);
+						return;
+					}
+					if (matchesKey(data, Key.return)) {
+						void submit();
+						return;
+					}
+					input.handleInput(data);
+					tui.requestRender();
+				},
+			};
+			return component;
+		},
+		{ blocked: { kind: "auth", message: "cpa: paste the API key" } },
+	);
+}
+
 // ── main panel ────────────────────────────────────────────────────────────────
 
-type MainAction = "models" | "connection" | "refresh" | "clear" | "close";
+type MainAction = "models" | "auth" | "close";
 
 interface MainItem {
 	action: MainAction;
@@ -416,54 +469,27 @@ interface MainItem {
 	hint: string;
 }
 
-function mainItems(deps: CpaUiDeps): MainItem[] {
-	const items: MainItem[] = [
+function mainItems(): MainItem[] {
+	return [
 		{ action: "models", label: "Models", hint: "pick the lineup this key may use" },
-		{ action: "connection", label: "Connection", hint: "endpoint and key" },
-		{ action: "refresh", label: "Refresh catalog", hint: "re-read what this key can use" },
+		{ action: "auth", label: "Auth", hint: "log in or out" },
 	];
-	if (deps.settings().apiKey) items.push({ action: "clear", label: "Remove key", hint: "forget the saved key" });
-	items.push({ action: "close", label: "Close", hint: "" });
-	return items;
 }
 
 function openMain(ctx: CommandContext, deps: CpaUiDeps): Promise<MainAction> {
 	return ctx.ui.custom<MainAction>((tui, theme, _kb, done) => {
 		let cursor = 0;
-		let busy = false;
-		let note = "";
 		let closed = false;
 		const close = (action: MainAction): void => {
 			if (closed) return;
 			closed = true;
 			done(action);
 		};
-		const act = async (action: MainAction): Promise<void> => {
-			if (busy) return;
-			if (action === "models" || action === "connection" || action === "close") {
-				close(action);
-				return;
-			}
-			busy = true;
-			note = "";
-			tui.requestRender();
-			if (action === "refresh") {
-				const result = await deps.refresh();
-				note = result.ok ? `catalog: ${result.models.length} models` : `catalog: ${result.error}`;
-			} else if (action === "clear") {
-				await deps.clearKey();
-				busy = false;
-				close("connection");
-				return;
-			}
-			busy = false;
-			tui.requestRender();
-		};
 
 		return {
 			render(width: number) {
 				const w = Math.max(10, width);
-				const items = mainItems(deps);
+				const items = mainItems();
 				cursor = Math.min(cursor, Math.max(0, items.length - 1));
 				const lines: string[] = [];
 				const add = (line = ""): number => lines.push(truncateToWidth(line, w));
@@ -477,20 +503,17 @@ function openMain(ctx: CommandContext, deps: CpaUiDeps): Promise<MainAction> {
 					const hint = item.hint ? theme.fg("muted", item.hint) : "";
 					add(` ${pointer} ${label} ${hint}`);
 				});
-				add();
-				if (note) add(` ${theme.fg(note.startsWith("catalog:") && note.includes("cannot") ? "error" : "muted", note)}`);
-				if (busy) add(` ${theme.fg("muted", "working…")}`);
 				lines.push(...footer(theme, w, "↑/↓ move · enter select · esc close"));
 				return lines;
 			},
 			invalidate() {},
 			handleInput(data: string) {
-				const items = mainItems(deps);
+				const items = mainItems();
 				if (matchesKey(data, Key.up)) cursor = Math.max(0, cursor - 1);
 				else if (matchesKey(data, Key.down)) cursor = Math.min(items.length - 1, cursor + 1);
 				else if (matchesKey(data, Key.return)) {
 					const item = items[cursor];
-					if (item) void act(item.action);
+					if (item) close(item.action);
 					return;
 				} else if (matchesKey(data, Key.escape)) {
 					close("close");
@@ -517,20 +540,30 @@ export async function runCpa(deps: CpaUiDeps, ctx: CommandContext): Promise<void
 	}
 
 	if (!deps.settings().apiKey) {
-		const connected = await openConnection(ctx, deps, true);
-		if (!connected) return;
-		// A fresh connection is completed by choosing the lineup, so the friend
-		// never has to discover a second command or edit a file.
-		if (!deps.settings().models) await openModels(ctx, deps);
+		const saved = await openLogin(ctx, deps, true);
+		if (!saved) return;
+		// A fresh login is completed by choosing the lineup, so the friend never
+		// has to discover a second command or edit a file.
+		if (!deps.settings().models) await openModels(ctx, deps, false);
 	}
 
 	for (;;) {
 		const action = await openMain(ctx, deps);
 		if (action === "models") {
 			await openModels(ctx, deps);
-		} else if (action === "connection") {
-			const connected = await openConnection(ctx, deps, false);
-			if (connected && !deps.settings().models) await openModels(ctx, deps);
+		} else if (action === "auth") {
+			for (;;) {
+				const choice = await openAuth(ctx, deps);
+				if (choice === "login") {
+					// esc in the paste form goes back to Auth, not to the status panel.
+					const saved = await openLogin(ctx, deps, false);
+					if (!saved) continue;
+					if (!deps.settings().models) await openModels(ctx, deps, false);
+				} else if (choice === "logout") {
+					await deps.clearKey();
+				}
+				break;
+			}
 		} else {
 			return;
 		}

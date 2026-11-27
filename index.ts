@@ -100,7 +100,9 @@ export default function piCpa(pi: ExtensionAPI): void {
 			sync();
 		},
 		async clearKey() {
-			settings = { ...settings, apiKey: undefined };
+			// The snapshot is key-scoped, so logging out drops it too.
+			settings = { ...settings, apiKey: undefined, catalog: undefined };
+			newlySeen = [];
 			saveSettings(settings);
 			sync();
 		},
@@ -108,7 +110,7 @@ export default function piCpa(pi: ExtensionAPI): void {
 	};
 
 	pi.registerCommand("cpa", {
-		description: "Configure the CPA provider: connection, models, catalog",
+		description: "Configure the CPA provider: auth, models, catalog",
 		handler: async (_args, ctx) => {
 			ui = ctx.ui;
 			headless = !ctx.hasUI;
