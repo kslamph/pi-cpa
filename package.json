@@ -1,0 +1,62 @@
+{
+	"name": "pi-cpa",
+	"version": "0.1.0",
+	"description": "pi provider for CLIProxyAPI (CPA) endpoints: one /cpa panel to enter the key, pick the models that key can use, and keep the lineup in sync",
+	"author": "kslamph",
+	"keywords": [
+		"pi-package",
+		"pi",
+		"pi-extension",
+		"pi-coding-agent",
+		"cpa",
+		"cliproxyapi",
+		"provider",
+		"openai",
+		"openai-completions",
+		"openai-responses",
+		"anthropic",
+		"anthropic-messages",
+		"llm",
+		"ai",
+		"coding-agent"
+	],
+	"license": "MIT",
+	"type": "module",
+	"engines": {
+		"node": ">=22"
+	},
+	"files": [
+		"index.ts",
+		"config.ts",
+		"catalog.ts",
+		"provider.ts",
+		"tui.ts",
+		"README.md",
+		"LICENSE"
+	],
+	"peerDependencies": {
+		"@earendil-works/pi-ai": "*",
+		"@earendil-works/pi-coding-agent": "*",
+		"@earendil-works/pi-tui": "*"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-ai": "1.6.1",
+		"@earendil-works/pi-coding-agent": "1.6.1",
+		"@earendil-works/pi-tui": "1.6.1",
+		"@types/node": "^22.20.2",
+		"typescript": "5.9.3",
+		"vitest": "4.1.9"
+	},
+	"scripts": {
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"publishConfig": {
+		"access": "public"
+	}
+}
