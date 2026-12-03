@@ -359,7 +359,7 @@ const KNOWN: Readonly<Record<string, KnownSpec>> = Object.fromEntries(
 			thinkingLevelMap: OPENAI_THINKING,
 			compat: TIDEPOOL_COMPAT,
 		}),
-		row("deepseek-v4.1-flash", "DeepSeek", "openai-completions", 200_000, 64_000, c(0.3, 1.2, 0.006, 0), P.plain, {
+		row("deepseek-v4.1-flash", "DeepSeek", "openai-completions", 1_048_576, 256_000, c(0.3, 1.2, 0.006, 0), P.plain, {
 			thinkingLevelMap: DEEPSEEK_THINKING,
 			compat: DEEPSEEK_COMPAT,
 		}),
