@@ -82,7 +82,7 @@ describe("maskKey", () => {
 });
 
 describe("settings persistence", () => {
-	it("round-trips endpoint, key, choices and catalog", () => {
+	it("round-trips endpoint, a legacy key, choices and catalog", () => {
 		const settings: CpaSettings = {
 			endpoint: "https://cpa.c2ph.com",
 			apiKey: "sk-test-key",
@@ -120,10 +120,19 @@ describe("settings persistence", () => {
 		});
 	});
 
-	it("never writes the key anywhere but cpa.json", () => {
+	it("keeps a legacy key it is handed in cpa.json and nowhere else", () => {
 		saveSettings({ endpoint: "https://cpa.c2ph.com", apiKey: "sk-secret-value" });
 		const raw = readFileSync(settingsPath(), "utf8");
 		expect(raw).toContain("sk-secret-value");
+	});
+
+	it("writes no key field once the key has moved to pi's credential store", () => {
+		saveSettings({ endpoint: "https://cpa.c2ph.com", apiKey: "sk-secret-value", models: [{ id: "gpt-6.2-astra" }] });
+		saveSettings({ ...loadSettings(), apiKey: undefined });
+		const raw = readFileSync(settingsPath(), "utf8");
+		expect(raw).not.toContain("apiKey");
+		expect(raw).not.toContain("sk-secret-value");
+		expect(loadSettings()).toEqual({ endpoint: "https://cpa.c2ph.com", models: [{ id: "gpt-6.2-astra" }] });
 	});
 });
 

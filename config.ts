@@ -1,10 +1,14 @@
 /**
  * Configuration for the CPA provider.
  *
- * Everything the extension needs — endpoint, key, chosen lineup — lives in one
- * file under pi's agent directory (`<agent-dir>/cpa.json`, 0600). `models.json`
- * is never read for configuration and never written: the point of this package
- * is that a friend installs it, runs `/cpa`, and never edits JSON by hand.
+ * The endpoint, the chosen lineup and the catalog snapshot live in one file
+ * under pi's agent directory (`<agent-dir>/cpa.json`, 0600). The key does not:
+ * it is pi's own `cpa` credential in `auth.json` (see `credentials.ts`), so
+ * `/login cpa` and the `/cpa` panel manage the same key. A key in this file is
+ * the 0.2.3-or-earlier layout; it is moved into the credential store at load
+ * and never written again. `models.json` is never read for configuration and
+ * never written: the point of this package is that a friend installs it, runs
+ * `/cpa`, and never edits JSON by hand.
  *
  * The catalog snapshot is persisted next to the selection so a later start can
  * register the same models without a network round-trip. It only ever holds
@@ -38,7 +42,10 @@ export interface CpaCatalog {
 export interface CpaSettings {
 	/** Normalized origin, e.g. `https://cpa.c2ph.com`. */
 	endpoint: string;
-	/** Stored in this file (0600) by the `/cpa` panel. */
+	/**
+	 * Legacy (0.2.3 or earlier). Read once at load and moved into pi's
+	 * credential store; kept only while that move fails, and never written anew.
+	 */
 	apiKey?: string;
 	/** Enabled lineup. `undefined` means "never configured" (defaults apply). */
 	models?: CpaModelChoice[];
@@ -210,8 +217,9 @@ export function loadSettings(): CpaSettings {
 }
 
 /**
- * Atomic, owner-only write. The key lives in this file, so a half-written file
- * must never be left behind and a pre-existing permissive mode must be fixed.
+ * Atomic, owner-only write. A legacy key may still live in this file, so a
+ * half-written file must never be left behind and a pre-existing permissive
+ * mode must be fixed.
  */
 export function saveSettings(settings: CpaSettings): void {
 	const path = settingsPath();

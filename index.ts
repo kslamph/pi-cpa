@@ -1,9 +1,10 @@
 /**
  * pi-cpa: a guided `cpa` provider for CLIProxyAPI endpoints.
  *
- * Install, run `/cpa`, paste the endpoint and key, pick the lineup. The panel
- * owns the key, the selection and the catalog snapshot in one 0600 file, so a
- * friend never edits models.json.
+ * Install, run `/cpa`, paste the key, pick the lineup. The key is pi's own
+ * `cpa` credential in auth.json (`/login cpa` works too); the panel owns the
+ * endpoint, the model selection and the catalog snapshot in one 0600 file, so
+ * a friend never edits models.json.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -15,21 +16,61 @@ import {
 	saveSettings,
 	type CpaSettings,
 } from "./config.ts";
+import { migrateLegacyKey, readCredential, removeCredential, storeCredential } from "./credentials.ts";
 import { fetchCatalog, registeredSpecs, unavailableChoices, type CatalogResult } from "./catalog.ts";
 import { createCpaProvider } from "./provider.ts";
 import { runCpa, type CpaUiDeps } from "./tui.ts";
 
+type Level = "info" | "warning" | "error";
+
+function describe(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
 export default function piCpa(pi: ExtensionAPI): void {
-	let settings: CpaSettings = loadSettings();
+	let settings = loadSettings();
+	/**
+	 * pi's `cpa` credential, else a legacy key still in cpa.json. Read on every
+	 * call: `/login` and `/logout` change the store without telling this
+	 * extension.
+	 */
+	const currentKey = (): string | undefined => readCredential() ?? settings.apiKey?.trim();
+
+	const migration = migrateLegacyKey(settings);
+	// On "kept" the legacy key stays in memory and in cpa.json: it is what the provider runs on.
+	if (migration.kind === "moved") settings = { ...settings, apiKey: undefined };
+	// The snapshot is key-scoped, so it must not outlive the key. `/logout cpa`
+	// drops the key without telling this extension.
+	if (!currentKey() && settings.catalog) {
+		settings = { ...settings, catalog: undefined };
+		saveSettings(settings);
+	}
+
 	let newlySeen: string[] = [];
 	let inFlight: Promise<CatalogResult> | undefined;
-	let ui: { notify(message: string, level?: "info" | "warning" | "error"): void } | undefined;
+	let ui: { notify(message: string, level?: Level): void } | undefined;
 	let headless = false;
+	/** Said before the session exists, so before there is anywhere to say it. */
+	const early: Array<{ message: string; level: Level }> = [];
 
-	const notify = (message: string, level: "info" | "warning" | "error" = "info"): void => {
-		ui?.notify(message, level);
-		if (headless && level !== "info") process.stderr.write(`cpa: ${message}\n`);
+	const notify = (message: string, level: Level = "info"): void => {
+		if (ui) ui.notify(message, level);
+		else if (!headless) early.push({ message, level });
+		if (headless && level !== "info") {
+			// Every message here already names the extension; do not say it twice.
+			process.stderr.write(`${message.startsWith("cpa: ") ? "" : "cpa: "}${message}\n`);
+		}
 	};
+
+	if (migration.kind === "moved") {
+		const note = "the saved key now lives in pi's credential store — change it with /cpa or /login cpa";
+		notify(
+			migration.warning ? `cpa: ${note}; ${migration.warning}` : `cpa: ${note}`,
+			migration.warning ? "warning" : "info",
+		);
+	} else if (migration.kind === "kept") {
+		notify(`cpa: could not move the saved key into pi's credential store, so cpa.json still holds it — ${migration.error}`, "warning");
+	}
 
 	const sync = (): void => {
 		pi.registerProvider(createCpaProvider({ settings: () => settings, catalog: () => settings.catalog }));
@@ -45,13 +86,13 @@ export default function piCpa(pi: ExtensionAPI): void {
 
 	const refresh = (reason: "session" | "ui"): Promise<CatalogResult> => {
 		if (inFlight) return inFlight;
-		const apiKey = settings.apiKey?.trim();
+		const apiKey = currentKey();
 		const endpoint = resolveEndpoint(settings.endpoint);
 		if (!apiKey) return Promise.resolve({ ok: false, error: "no API key yet" });
 		const run = (async (): Promise<CatalogResult> => {
 			const result = await fetchCatalog(endpoint, apiKey);
 			// The key or endpoint may have changed while this read was in flight.
-			if (settings.apiKey?.trim() !== apiKey || resolveEndpoint(settings.endpoint) !== endpoint) {
+			if (currentKey() !== apiKey || resolveEndpoint(settings.endpoint) !== endpoint) {
 				return { ok: false, error: "the connection changed while the catalog was being read" };
 			}
 			if (!result.ok) return result;
@@ -77,18 +118,33 @@ export default function piCpa(pi: ExtensionAPI): void {
 
 	const deps: CpaUiDeps = {
 		settings: () => settings,
+		key: currentKey,
 		catalog: () => settings.catalog,
 		newModels: () => newlySeen,
 		refresh: () => refresh("ui"),
 		async connect(endpointInput, apiKeyInput) {
 			const endpoint = normalizeEndpoint(endpointInput);
 			if (!endpoint) return { ok: false, error: "that endpoint is not a valid http(s) URL" };
-			const apiKey = apiKeyInput?.trim() || settings.apiKey?.trim();
+			const entered = apiKeyInput?.trim();
+			const apiKey = entered || currentKey();
 			if (!apiKey) return { ok: false, error: "enter the API key" };
 			const result = await fetchCatalog(endpoint, apiKey);
 			if (!result.ok) return { ok: false, error: result.error };
+			if (entered) {
+				try {
+					storeCredential(entered);
+				} catch (error) {
+					return { ok: false, error: `the key works, but pi's credential store would not take it — ${describe(error)}` };
+				}
+			}
 			newlySeen = diffNew(result.models.map((entry) => entry.id));
-			settings = { ...settings, endpoint, apiKey, catalog: { fetchedAt: Date.now(), models: result.models } };
+			settings = {
+				...settings,
+				endpoint,
+				// A legacy key is dropped once the store holds a key of this provider's own.
+				apiKey: entered ? undefined : settings.apiKey,
+				catalog: { fetchedAt: Date.now(), models: result.models },
+			};
 			saveSettings(settings);
 			sync();
 			return { ok: true };
@@ -100,6 +156,12 @@ export default function piCpa(pi: ExtensionAPI): void {
 			sync();
 		},
 		async clearKey() {
+			try {
+				removeCredential();
+			} catch (error) {
+				notify(`cpa: could not remove the key from pi's credential store — ${describe(error)}`, "error");
+				return;
+			}
 			// The snapshot is key-scoped, so logging out drops it too.
 			settings = { ...settings, apiKey: undefined, catalog: undefined };
 			newlySeen = [];
@@ -121,7 +183,9 @@ export default function piCpa(pi: ExtensionAPI): void {
 	pi.on("session_start", (_event, ctx) => {
 		ui = ctx.ui;
 		headless = !ctx.hasUI;
-		if (!settings.apiKey) {
+		for (const pending of early) notify(pending.message, pending.level);
+		early.length = 0;
+		if (!currentKey()) {
 			notify("cpa: no key yet — run /cpa to connect");
 			return;
 		}

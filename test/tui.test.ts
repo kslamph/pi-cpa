@@ -5,6 +5,8 @@ import type { CpaSettings } from "../config.ts";
 
 interface DepsOptions {
 	state?: CpaSettings;
+	/** pi's stored credential when it differs from what cpa.json holds. */
+	key?: string;
 	newModels?: readonly string[];
 	modelsJsonConflict?: boolean;
 }
@@ -23,6 +25,8 @@ function deps(options: DepsOptions = {}): CpaUiDeps {
 	};
 	return {
 		settings: () => settings,
+		// An explicit `key` wins, `undefined` included: the panel must trust only this.
+		key: () => (Object.prototype.hasOwnProperty.call(options, "key") ? options.key : settings.apiKey),
 		catalog: () => settings.catalog,
 		newModels: () => options.newModels ?? [],
 		refresh: async () => ({ ok: true, models: [] }),
@@ -67,6 +71,18 @@ describe("statusLines", () => {
 	it("warns when there is no key", () => {
 		const lines = statusLines(deps({ state: { endpoint: "https://cpa.c2ph.com" } }));
 		expect(lines).toContain("! no key — Auth → Login");
+	});
+
+	it("shows the key pi holds, whether or not cpa.json still has an old one", () => {
+		const stored = statusLines(deps({ state: { endpoint: "https://cpa.c2ph.com" }, key: "sk-stored-1234" }));
+		expect(stored[1]).toBe("key        sk-…1234");
+		expect(stored).not.toContain("! no key — Auth → Login");
+
+		const retired = statusLines(deps({ key: undefined, state: { endpoint: "https://cpa.c2ph.com", apiKey: "sk-legacy-1234" } }));
+		expect(retired[1]).toBe("key        not set");
+		expect(retired).toContain("! no key — Auth → Login");
+		// With no word from the credential store, the key cpa.json still holds is shown.
+		expect(statusLines(deps({ state: { endpoint: "https://cpa.c2ph.com", apiKey: "sk-legacy-1234" } }))[1]).toBe("key        sk-…1234");
 	});
 
 	it("warns about selected models this key cannot use", () => {

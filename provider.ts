@@ -2,9 +2,9 @@
  * The native CPA provider: one provider id, three wire protocols, and a model
  * list that is exactly what the current key may call.
  *
- * Auth resolution reads the key the `/cpa` panel saved. A key stored through
- * pi's own `/login cpa` also works (it wins), so nothing breaks for someone who
- * prefers the native credential flow — the panel is just the guided path.
+ * The key is pi's own `cpa` credential in auth.json, saved by the `/cpa` panel
+ * or by `/login cpa`. A key still in `cpa.json` (pi-cpa 0.2.3 or earlier, kept
+ * only when the move into the credential store failed) is the fallback.
  */
 
 import type { Model, Provider } from "@earendil-works/pi-ai";
@@ -33,6 +33,14 @@ export function createCpaProvider(deps: CpaProviderDeps): Provider<CpaApi> {
 		auth: {
 			apiKey: {
 				name: "CPA API key",
+				/** `/login cpa`: pi asks for the key and stores what comes back in auth.json. */
+				async login(interaction) {
+					interaction.signal.throwIfAborted();
+					const entered = (await interaction.prompt({ type: "secret", message: "Enter CPA API key" })).trim();
+					interaction.signal.throwIfAborted();
+					if (!entered) throw new Error("no key entered");
+					return { type: "api_key", key: entered };
+				},
 				async resolve({ credential }) {
 					const stored = credential?.key?.trim();
 					const key = stored || deps.settings().apiKey?.trim();

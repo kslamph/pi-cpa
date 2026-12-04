@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createCpaProvider } from "../provider.ts";
 import type { CpaCatalog, CpaSettings } from "../config.ts";
 
@@ -13,6 +13,10 @@ const catalog: CpaCatalog = {
 
 function provider(settings: CpaSettings) {
 	return createCpaProvider({ settings: () => settings, catalog: () => settings.catalog });
+}
+
+function interaction(prompt: (request: unknown) => Promise<string>, signal = new AbortController().signal) {
+	return { signal, prompt, notify: vi.fn() } as never;
 }
 
 describe("createCpaProvider", () => {
@@ -36,19 +40,41 @@ describe("createCpaProvider", () => {
 		expect(provider({ endpoint: "https://cpa.c2ph.com", apiKey: "sk-test" }).getModels()).toEqual([]);
 	});
 
-	it("resolves the stored panel key and reports no key as unconfigured", async () => {
-		const configured = provider({ endpoint: "https://cpa.c2ph.com", apiKey: "sk-test", catalog });
+	it("resolves a legacy key from cpa.json and reports no key as unconfigured", async () => {
+		const configured = provider({ endpoint: "https://cpa.c2ph.com", apiKey: "sk-legacy", catalog });
 		const auth = await configured.auth.apiKey?.resolve({} as never);
-		expect(auth?.auth).toEqual({ apiKey: "sk-test" });
+		expect(auth?.auth).toEqual({ apiKey: "sk-legacy" });
+		expect(auth?.source).toContain("cpa.json");
 
 		const empty = provider({ endpoint: "https://cpa.c2ph.com", catalog });
 		expect(await empty.auth.apiKey?.resolve({} as never)).toBeUndefined();
 	});
 
-	it("prefers a credential stored by pi's own login", async () => {
-		const p = provider({ endpoint: "https://cpa.c2ph.com", apiKey: "sk-panel", catalog });
-		const auth = await p.auth.apiKey?.resolve({ credential: { type: "api_key", key: "sk-login" } } as never);
-		expect(auth?.auth).toEqual({ apiKey: "sk-login" });
+	it("prefers the credential pi holds over a legacy key", async () => {
+		const p = provider({ endpoint: "https://cpa.c2ph.com", apiKey: "sk-legacy", catalog });
+		const auth = await p.auth.apiKey?.resolve({ credential: { type: "api_key", key: "sk-stored" } } as never);
+		expect(auth?.auth).toEqual({ apiKey: "sk-stored" });
 		expect(auth?.source).toBe("stored credential");
+	});
+
+	it("offers /login: asks for the key once and hands it back as an api_key credential", async () => {
+		const p = provider({ endpoint: "https://cpa.c2ph.com" });
+		expect(typeof p.auth.apiKey?.login).toBe("function");
+		const prompt = vi.fn(async () => "  sk-pasted \n");
+		const credential = await p.auth.apiKey?.login?.(interaction(prompt));
+		expect(prompt).toHaveBeenCalledTimes(1);
+		expect(prompt).toHaveBeenCalledWith({ type: "secret", message: "Enter CPA API key" });
+		expect(credential).toEqual({ type: "api_key", key: "sk-pasted" });
+	});
+
+	it("refuses an empty or cancelled /login instead of storing a blank key", async () => {
+		const p = provider({ endpoint: "https://cpa.c2ph.com" });
+		await expect(p.auth.apiKey?.login?.(interaction(async () => "   "))).rejects.toThrow(/no key entered/);
+
+		const aborted = new AbortController();
+		aborted.abort();
+		const prompt = vi.fn(async () => "sk-never-stored");
+		await expect(p.auth.apiKey?.login?.(interaction(prompt, aborted.signal))).rejects.toThrow();
+		expect(prompt).not.toHaveBeenCalled();
 	});
 });

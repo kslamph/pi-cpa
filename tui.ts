@@ -33,6 +33,8 @@ export type CommandContext = Parameters<Parameters<ExtensionAPI["registerCommand
 
 export interface CpaUiDeps {
 	settings(): CpaSettings;
+	/** The key in use: pi's `cpa` credential, else a legacy one still in cpa.json. */
+	key(): string | undefined;
 	catalog(): CpaCatalog | undefined;
 	/** Ids discovered by the most recent catalog read (empty on first read). */
 	newModels(): readonly string[];
@@ -79,15 +81,16 @@ function shortList(ids: readonly string[], limit = 4): string {
 /** Status block shared by the panel and headless output. */
 export function statusLines(deps: CpaUiDeps): string[] {
 	const settings = deps.settings();
+	const key = deps.key();
 	const catalog = deps.catalog();
 	const specs = registeredSpecs(settings, catalog);
 	const lines = [
 		`endpoint   ${settings.endpoint}`,
-		`key        ${maskKey(settings.apiKey)}`,
+		`key        ${maskKey(key)}`,
 		`catalog    ${catalog ? `${chatModels(catalog).length} models · ${timeAgo(catalog.fetchedAt)}` : "not read yet"}`,
 		`registered ${specs.length}`,
 	];
-	if (!settings.apiKey) {
+	if (!key) {
 		lines.push("! no key — Auth → Login");
 	} else if (!catalog) {
 		lines.push("! catalog not read yet — open Models");
@@ -319,15 +322,16 @@ function openAuth(ctx: CommandContext, deps: CpaUiDeps): Promise<AuthAction> {
 			render(width: number) {
 				const w = Math.max(10, width);
 				const settings = deps.settings();
-				const hasKey = Boolean(settings.apiKey);
+				const key = deps.key();
+				const hasKey = Boolean(key);
 				const lines: string[] = [];
 				const add = (line = ""): number => lines.push(truncateToWidth(line, w));
 				lines.push(...header(theme, w, `${PROVIDER_NAME.toLowerCase()} · auth`));
 				add();
-				add(` ${theme.fg("muted", "key".padEnd(9))}${maskKey(settings.apiKey)}`);
+				add(` ${theme.fg("muted", "key".padEnd(9))}${maskKey(key)}`);
 				add();
 				const label = hasKey ? "Logout" : "Login";
-				const hint = hasKey ? "forget the saved key" : "paste the API key you were given";
+				const hint = hasKey ? "forget the saved key" : "paste the API key you were given, or use /login cpa";
 				add(` ${theme.fg("accent", "❯")} ${theme.fg("accent", label.padEnd(16))} ${theme.fg("muted", hint)}`);
 				add();
 				add(` ${theme.fg("muted", "The endpoint is read from cpa.json — edit that file to use another server.")}`);
@@ -337,7 +341,7 @@ function openAuth(ctx: CommandContext, deps: CpaUiDeps): Promise<AuthAction> {
 			invalidate() {},
 			handleInput(data: string) {
 				if (matchesKey(data, Key.return)) {
-					close(deps.settings().apiKey ? "logout" : "login");
+					close(deps.key() ? "logout" : "login");
 					return;
 				}
 				if (matchesKey(data, Key.escape)) close("close");
@@ -389,8 +393,8 @@ function openLogin(ctx: CommandContext, deps: CpaUiDeps, firstRun: boolean): Pro
 					lines.push(...header(theme, w, `${PROVIDER_NAME.toLowerCase()} · login`));
 					add();
 					add(` ${theme.fg("muted", `Paste the API key for ${deps.settings().endpoint}.`)}`);
-					add(` ${theme.fg("muted", "It is saved to cpa.json (0600) in the agent directory.")}`);
-					if (firstRun) add(` ${theme.fg("muted", "To use another server, set endpoint in that file first.")}`);
+					add(` ${theme.fg("muted", "It is saved in pi's credential store (auth.json, 0600) in the agent directory.")}`);
+					if (firstRun) add(` ${theme.fg("muted", "To use another server, set endpoint in cpa.json first.")}`);
 					add();
 					const caret = component.focused ? `${CURSOR_MARKER}${renderFakeCursor(" ")}` : "";
 					const value = input.getValue();
@@ -504,12 +508,16 @@ export async function runCpa(deps: CpaUiDeps, ctx: CommandContext): Promise<void
 		return;
 	}
 
-	if (!deps.settings().apiKey) {
+	if (!deps.key()) {
 		const saved = await openLogin(ctx, deps, true);
 		if (!saved) return;
 		// A fresh login is completed by choosing the lineup, so the friend never
 		// has to discover a second command or edit a file.
 		if (!deps.settings().models) await openModels(ctx, deps, false);
+	} else if (!deps.catalog()) {
+		// A key saved through `/login cpa` has no catalog yet; reading one is the
+		// only way to register models, so go straight to the picker.
+		await openModels(ctx, deps);
 	}
 
 	for (;;) {
