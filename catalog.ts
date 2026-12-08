@@ -339,12 +339,12 @@ function row(
 
 const KNOWN: Readonly<Record<string, KnownSpec>> = Object.fromEntries(
 	[
-		row("gpt-6.2-astra", "OpenAI", "openai-responses", 272_000, 128_000, c(8, 40, 0.4, 10, t(272_000, 16, 60, 0.8, 20)), P.responses),
-		row("gpt-6.2-sol", "OpenAI", "openai-responses", 272_000, 128_000, c(2, 10, 0.1, 2.5, t(272_000, 4, 15, 0.2, 5)), P.responses),
-		row("gpt-6-luna", "OpenAI", "openai-responses", 272_000, 128_000, c(0.1, 0.5, 0.01, 0.125, t(272_000, 0.2, 0.75, 0.02, 0.25)), P.responsesOff),
+		row("gpt-6.2-astra", "OpenAI", "openai-responses", 1_050_000, 128_000, c(8, 40, 0.4, 10, t(272_000, 16, 60, 0.8, 20)), P.responses),
+		row("gpt-6.2-sol", "OpenAI", "openai-responses", 1_050_000, 128_000, c(2, 10, 0.1, 2.5, t(272_000, 4, 15, 0.2, 5)), P.responses),
+		row("gpt-6-luna", "OpenAI", "openai-responses", 1_050_000, 128_000, c(0.1, 0.5, 0.01, 0.125, t(272_000, 0.2, 0.75, 0.02, 0.25)), P.responsesOff),
 		// 500k is the window openai-codex publishes for terra and the owner measured
 		// through this proxy; the plain `openai` entry says 272k.
-		row("gpt-6.1-terra", "OpenAI", "openai-responses", 500_000, 128_000, c(1, 5, 0.05, 1.25, t(272_000, 2, 7.5, 0.1, 2.5)), P.responsesOff),
+		row("gpt-6.1-terra", "OpenAI", "openai-responses", 1_050_000, 128_000, c(1, 5, 0.05, 1.25, t(272_000, 2, 7.5, 0.1, 2.5)), P.responsesOff),
 		row("gemini-4-argon", "Google", "openai-completions", 1_048_576, 65_536, c(2, 10, 0.1, 0), P.gemini),
 		row("gemini-4-hydrogen", "Google", "openai-completions", 1_048_576, 65_536, c(1.5, 7.5, 0.075, 0), P.geminiX),
 		row("gemini-4-neon", "Google", "openai-completions", 1_048_576, 65_536, c(3, 15, 0.15, 0), P.geminiX),
@@ -359,29 +359,29 @@ const KNOWN: Readonly<Record<string, KnownSpec>> = Object.fromEntries(
 			thinkingLevelMap: OPENAI_THINKING,
 			compat: TIDEPOOL_COMPAT,
 		}),
-		row("deepseek-v4.1-flash", "DeepSeek", "openai-completions", 1_048_576, 256_000, c(0.3, 1.2, 0.006, 0), P.plain, {
+		row("deepseek-v4.1-flash", "DeepSeek", "openai-completions", 1_048_576, 384_000, c(0.3, 1.2, 0.006, 0), P.plain, {
 			thinkingLevelMap: DEEPSEEK_THINKING,
 			compat: DEEPSEEK_COMPAT,
 		}),
-		row("qwen3.8-flash", "Qwen", "openai-completions", 1_000_000, 64_000, c(0.16, 0.47, 0.016, 0.16), P.plain, {
+		row("qwen3.8-flash", "Qwen", "openai-completions", 1_000_000, 131_072, c(0.16, 0.47, 0.016, 0.16), P.plain, {
 			thinkingLevelMap: QWEN_THINKING,
 		}),
 		row("claude-opus-5-5", "Anthropic", "anthropic-messages", 1_000_000, 128_000, c(4, 20, 0.2, 5), P.anthropic),
 		row("claude-sonnet-5-5", "Anthropic", "anthropic-messages", 1_000_000, 128_000, c(2, 10, 0.1, 2.5), P.anthropic),
 		row("claude-haiku-5-5", "Anthropic", "anthropic-messages", 1_000_000, 128_000, c(0.1, 0.5, 0.01, 0.125, t(100_000, 0.5, 2.5, 0.05, 0.625)), P.anthropicNoOff),
-		row("claude-opus-4-6-thinking", "Anthropic", "anthropic-messages", 1_000_000, 64_000, c(5, 25, 0.5, 6.25), P.anthropic),
+		row("claude-opus-4-6-thinking", "Anthropic", "anthropic-messages", 1_000_000, 128_000, c(5, 25, 0.5, 6.25), P.anthropic),
 		row("claude-sonnet-4-6", "Anthropic", "anthropic-messages", 1_000_000, 128_000, c(3, 15, 0.3, 3.75), P.anthropic),
-		row("qwen3.8-max", "Qwen", "openai-completions", 1_000_000, 64_000, c(2, 6, 0.25, 2), P.plain, {
+		row("qwen3.8-max", "Qwen", "openai-completions", 1_000_000, 131_072, c(2, 6, 0.25, 2), P.plain, {
 			thinkingLevelMap: QWEN_MAX_THINKING,
 		}),
 		row("muse-spark-1.3-contributor", "Meta", "openai-responses", 1_048_576, 131_072, c(0.1, 0.2, 0.002, 0), P.muse),
-		row("minimax-m3.1-flash", "MiniMax", "openai-completions", 1_000_000, 32_768, c(0.09, 0.36, 0.009, 0), P.plain, {
+		row("minimax-m3.1-flash", "MiniMax", "openai-completions", 1_000_000, 128_000, c(0.09, 0.36, 0.009, 0), P.plain, {
 			thinkingLevelMap: OPENAI_THINKING,
 		}),
 		row("grok-4.7", "xAI", "openai-completions", 500_000, 64_000, c(2, 6, 0.5, 0, t(200_000, 4, 12, 1, 0)), P.plain, {
 			thinkingLevelMap: GROK_THINKING,
 		}),
-		row("hy4-preview", "Other", "openai-completions", 1_024_000, 64_000, c(0.834, 2.501, 0.042, 0), P.plain, {
+		row("hy4-preview", "Other", "openai-completions", 1_024_000, 128_000, c(0.834, 2.501, 0.042, 0), P.plain, {
 			input: ["text"],
 			thinkingLevelMap: HY4_THINKING,
 		}),
@@ -391,7 +391,7 @@ const KNOWN: Readonly<Record<string, KnownSpec>> = Object.fromEntries(
 		row("mimo-v2.6-pro", "Xiaomi", "openai-completions", 1_048_576, 131_072, c(0.435, 0.87, 0.0036, 0), P.plain, {
 			thinkingLevelMap: MIMO_THINKING,
 		}),
-		row("minimax-m3", "MiniMax", "openai-completions", 1_000_000, 64_000, c(0.3, 1.2, 0.06, 0, t(512_000, 0.6, 2.4, 0.12, 0)), P.plain),
+		row("minimax-m3", "MiniMax", "openai-completions", 1_000_000, 128_000, c(0.3, 1.2, 0.06, 0, t(512_000, 0.6, 2.4, 0.12, 0)), P.plain),
 		row("kimi-k3", "Moonshot", "openai-completions", 1_048_576, 64_000, c(3, 15, 0.3, 0), P.plain, {
 			thinkingLevelMap: KIMI_THINKING,
 		}),
@@ -408,14 +408,14 @@ const KNOWN: Readonly<Record<string, KnownSpec>> = Object.fromEntries(
 		row("openrouter-free", "Other", "openai-completions", 1_048_576, 64_000, c(0, 0, 0, 0), P.plain, {
 			thinkingLevelMap: CROUTON_THINKING,
 		}),
-		row("deepseek-v4.1-flash-free", "DeepSeek", "openai-completions", 200_000, 32_000, c(0, 0, 0, 0), P.plain, {
+		row("deepseek-v4.1-flash-free", "DeepSeek", "openai-completions", 200_000, 128_000, c(0, 0, 0, 0), P.plain, {
 			thinkingLevelMap: DEEPSEEK_THINKING,
 			compat: DEEPSEEK_COMPAT,
 		}),
-		row("hy4-flash-free", "Other", "openai-completions", 1_048_576, 65_536, c(0, 0, 0, 0), P.plain, {
+		row("hy4-flash-free", "Other", "openai-completions", 1_048_576, 128_000, c(0, 0, 0, 0), P.plain, {
 			thinkingLevelMap: HY4_THINKING,
 		}),
-		row("mimo-v2.6-flash-free", "Other", "openai-completions", 200_000, 32_000, c(0, 0, 0, 0), P.plain),
+		row("mimo-v2.6-flash-free", "Other", "openai-completions", 200_000, 128_000, c(0, 0, 0, 0), P.plain),
 		row("nemotron-3.5-super-vl-free", "Other", "openai-completions", 1_048_576, 131_072, c(0, 0, 0, 0), P.plain, {
 			thinkingLevelMap: NEMOTRON_THINKING,
 		}),
@@ -573,7 +573,7 @@ const FAMILIES: readonly FamilyRule[] = [
 		reasoning: true,
 		input: ["text", "image"],
 		contextWindow: 1_000_000,
-		maxTokens: 64_000,
+		maxTokens: 128_000,
 		thinkingLevelMap: OPENAI_THINKING,
 	},
 	{
@@ -583,7 +583,7 @@ const FAMILIES: readonly FamilyRule[] = [
 		reasoning: true,
 		input: ["text", "image"],
 		contextWindow: 1_048_576,
-		maxTokens: 64_000,
+		maxTokens: 128_000,
 	},
 	{
 		test: /^muse/i,

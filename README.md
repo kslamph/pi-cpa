@@ -51,6 +51,10 @@ The key lives in pi's credential store for a reason. pi decides which models are
 
 Nothing else is needed: no environment variable for the key, no `models.json` edit. If `models.json` still contains a hand-written `providers.cpa` block, the panel warns — that block would layer above this provider and shadow its key, so delete it.
 
+### Upgrading to 0.3.1
+
+Model context windows and maximum output tokens live in the extension, not in your saved settings, so an update changes them for existing users with nothing to do. 0.3.1 corrects them to the vendors' published limits (GPT-6.x 1.05M context, Claude Opus 4.6 and Qwen 3.8 larger output caps) and raises the DeepSeek, MiniMax, HY4 and MiMo output caps. Sessions that were already running keep the old values until restarted.
+
 ### Upgrading from 0.2.3 or earlier
 
 The first start after the update moves the key from `cpa.json` into `auth.json` and says so, and `cpa.json` keeps the endpoint, the lineup and the snapshot. Nothing to do. Two things to know:

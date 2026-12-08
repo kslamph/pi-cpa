@@ -105,6 +105,23 @@ describe("specFor", () => {
 		expect(specFor("grok-4.7").maxTokens).toBe(64_000);
 	});
 
+	it("matches the vendors' published context and output limits (0.3.1)", () => {
+		for (const id of ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-luna", "gpt-6.1-terra"]) {
+			expect(specFor(id).contextWindow).toBe(1_050_000);
+			expect(specFor(id).maxTokens).toBe(128_000);
+		}
+		expect(specFor("claude-opus-4-6-thinking").maxTokens).toBe(128_000);
+		expect(specFor("qwen3.8-max").maxTokens).toBe(131_072);
+		expect(specFor("qwen3.8-flash").maxTokens).toBe(131_072);
+		expect(specFor("deepseek-v4.1-flash").maxTokens).toBe(384_000);
+		const free = specFor("deepseek-v4.1-flash-free");
+		expect(free.contextWindow).toBe(200_000);
+		expect(free.maxTokens).toBe(128_000);
+		for (const id of ["minimax-m3", "minimax-m3.1-flash", "hy4-preview", "hy4-flash-free", "mimo-v2.6-flash-free"]) {
+			expect(specFor(id).maxTokens).toBe(128_000);
+		}
+	});
+
 	it("keeps the tuned thinking map when the catalog's is narrower", () => {
 		const spec = specFor("claude-sonnet-4-6");
 		expect(spec.maxTokens).toBe(128_000);
