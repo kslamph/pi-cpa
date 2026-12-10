@@ -213,6 +213,9 @@ const MUSE_THINKING: ThinkingLevelMap = {
 	max: null,
 };
 
+/** Ember supports `max` (and defaults to it); Spark 1.1–1.2 and the 1.3 contributor do not. */
+const MUSE_EMBER_THINKING: ThinkingLevelMap = { ...MUSE_THINKING, max: "max" };
+
 const NEMOTRON_THINKING: ThinkingLevelMap = {
 	off: "none",
 	minimal: "minimal",
@@ -299,6 +302,11 @@ const P = {
 		thinkingLevelMap: MUSE_THINKING,
 		compat: { sessionAffinityFormat: "openai-nosession" },
 	},
+	museEmber: {
+		input: ["text", "image"],
+		thinkingLevelMap: MUSE_EMBER_THINKING,
+		compat: { sessionAffinityFormat: "openai-nosession" },
+	},
 	zai: {
 		input: ["text", "image"],
 		thinkingLevelMap: ZAI_THINKING,
@@ -375,6 +383,9 @@ const KNOWN: Readonly<Record<string, KnownSpec>> = Object.fromEntries(
 			thinkingLevelMap: QWEN_MAX_THINKING,
 		}),
 		row("muse-spark-1.3-contributor", "Meta", "openai-responses", 1_048_576, 131_072, c(0.1, 0.2, 0.002, 0), P.muse),
+		// Zen caps Ember output at 270k (Meta direct allows 524,288); see models.dev
+		// providers/opencode/models/muse-ember-1.1-free.toml.
+		row("muse-ember-1.1-free", "Meta", "openai-responses", 1_048_576, 270_000, c(0, 0, 0, 0), P.museEmber),
 		row("minimax-m3.1-flash", "MiniMax", "openai-completions", 1_000_000, 128_000, c(0.09, 0.36, 0.009, 0), P.plain, {
 			thinkingLevelMap: OPENAI_THINKING,
 		}),
@@ -481,6 +492,17 @@ const FAMILIES: readonly FamilyRule[] = [
 		thinkingLevelMap: OPENAI_THINKING,
 	},
 	{
+		test: /^muse-ember/i,
+		vendor: "Meta",
+		api: "openai-responses",
+		reasoning: true,
+		input: ["text", "image"],
+		contextWindow: 1_048_576,
+		maxTokens: 270_000,
+		thinkingLevelMap: MUSE_EMBER_THINKING,
+		compat: { sessionAffinityFormat: "openai-nosession" },
+	},
+	{
 		test: /^muse/i,
 		vendor: "Meta",
 		api: "openai-responses",
@@ -584,6 +606,16 @@ const FAMILIES: readonly FamilyRule[] = [
 		input: ["text", "image"],
 		contextWindow: 1_048_576,
 		maxTokens: 128_000,
+	},
+	{
+		test: /^muse-ember/i,
+		vendor: "Meta",
+		api: "openai-completions",
+		reasoning: true,
+		input: ["text", "image"],
+		contextWindow: 1_048_576,
+		maxTokens: 270_000,
+		thinkingLevelMap: MUSE_EMBER_THINKING,
 	},
 	{
 		test: /^muse/i,

@@ -129,6 +129,21 @@ describe("specFor", () => {
 		expect(spec.thinkingLevelMap?.low).toBe("low");
 	});
 
+	it("gives muse-ember-1.1-free the Zen spec: 270k output and max thinking", () => {
+		const spec = specFor("muse-ember-1.1-free");
+		expect(spec.metaSource).toBe("known");
+		expect(spec.vendor).toBe("Meta");
+		expect(spec.api).toBe("openai-responses");
+		expect(spec.contextWindow).toBe(1_048_576);
+		expect(spec.maxTokens).toBe(270_000);
+		expect(spec.thinkingLevelMap?.off).toBeNull();
+		expect(spec.thinkingLevelMap?.minimal).toBe("minimal");
+		expect(spec.thinkingLevelMap?.max).toBe("max");
+		// Spark has no `max`; its limits must not leak into the Ember row.
+		expect(specFor("muse-spark-1.3-contributor").maxTokens).toBe(131_072);
+		expect(specFor("muse-spark-1.3-contributor").thinkingLevelMap?.max).toBeNull();
+	});
+
 	it("marks a total unknown as an estimate", () => {
 		const spec = specFor("mystery-model");
 		expect(spec.metaSource).toBe("generic");
