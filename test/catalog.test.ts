@@ -116,7 +116,7 @@ describe("specFor", () => {
 		expect(specFor("deepseek-v4.1-flash").maxTokens).toBe(384_000);
 		const free = specFor("deepseek-v4.1-flash-free");
 		expect(free.contextWindow).toBe(200_000);
-		expect(free.maxTokens).toBe(128_000);
+		expect(free.maxTokens).toBe(32_000);
 		for (const id of ["minimax-m3", "minimax-m3.1-flash", "hy4-preview", "hy4-flash-free", "mimo-v2.6-flash-free"]) {
 			expect(specFor(id).maxTokens).toBe(128_000);
 		}
@@ -139,6 +139,7 @@ describe("specFor", () => {
 		expect(spec.thinkingLevelMap?.off).toBeNull();
 		expect(spec.thinkingLevelMap?.minimal).toBe("minimal");
 		expect(spec.thinkingLevelMap?.max).toBe("max");
+		expect(spec.compat).toEqual({ sessionAffinityFormat: "openai-nosession" });
 		// Spark has no `max`; its limits must not leak into the Ember row.
 		expect(specFor("muse-spark-1.3-contributor").maxTokens).toBe(131_072);
 		expect(specFor("muse-spark-1.3-contributor").thinkingLevelMap?.max).toBeNull();

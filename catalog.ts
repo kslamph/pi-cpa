@@ -419,7 +419,7 @@ const KNOWN: Readonly<Record<string, KnownSpec>> = Object.fromEntries(
 		row("openrouter-free", "Other", "openai-completions", 1_048_576, 64_000, c(0, 0, 0, 0), P.plain, {
 			thinkingLevelMap: CROUTON_THINKING,
 		}),
-		row("deepseek-v4.1-flash-free", "DeepSeek", "openai-completions", 200_000, 128_000, c(0, 0, 0, 0), P.plain, {
+		row("deepseek-v4.1-flash-free", "DeepSeek", "openai-completions", 200_000, 32_000, c(0, 0, 0, 0), P.plain, {
 			thinkingLevelMap: DEEPSEEK_THINKING,
 			compat: DEEPSEEK_COMPAT,
 		}),
