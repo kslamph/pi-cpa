@@ -76,6 +76,13 @@ describe("specFor", () => {
 		expect(spec.compat).toBeDefined();
 	});
 
+	it("encodes images leanly (1568 px, 700 kB) for Claude, DeepSeek and Ember", () => {
+		const lean = { maxWidth: 1568, maxHeight: 1568, maxBytes: 700_000, jpegQuality: 80 };
+		for (const id of ["claude-opus-5-5", "claude-sonnet-5-6", "deepseek-v4.1-flash", "deepseek-v4.1-flash-free", "deepseek-v9", "muse-ember-1.1-free", "muse-ember-2"]) {
+			expect(specFor(id).inputLimits?.images?.resize, id).toEqual(lean);
+		}
+	});
+
 	it("falls back to family rules for an unknown member of a known family", () => {
 		const spec = specFor("claude-sonnet-5-6");
 		expect(spec.metaSource).toBe("family");

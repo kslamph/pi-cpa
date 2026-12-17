@@ -111,11 +111,21 @@ const ANTHROPIC_ADAPTIVE_COMPAT: AnthropicMessagesCompat = {
 
 const ANTHROPIC_PROMPT_CACHE: ModelPromptCache = { short: 300, long: 3600 };
 
+/**
+ * Lean image encoding, close to what Claude Code sends: long edge 1568 px (the
+ * size Anthropic's vision stops gaining detail), at most 700 kB of base64 per
+ * image. pi's defaults (2000 px, 4.5 MiB) let a few screenshots fill the
+ * provider's request-size cap and cost many more tokens.
+ */
+const LEAN_IMAGE_RESIZE = { maxWidth: 1568, maxHeight: 1568, maxBytes: 700_000, jpegQuality: 80 } as const;
+
+const LEAN_IMAGE_LIMITS: ModelInputLimits = { images: { resize: LEAN_IMAGE_RESIZE } };
+
 const ANTHROPIC_INPUT_LIMITS: ModelInputLimits = {
 	maxRequestBytes: 33_554_432,
 	images: {
 		maxPerRequest: 600,
-		resize: { maxWidth: 2000, maxHeight: 2000, maxBytes: 4_718_592, jpegQuality: 80 },
+		resize: LEAN_IMAGE_RESIZE,
 	},
 };
 
@@ -306,6 +316,7 @@ const P = {
 		input: ["text", "image"],
 		thinkingLevelMap: MUSE_EMBER_THINKING,
 		compat: { sessionAffinityFormat: "openai-nosession" },
+		inputLimits: LEAN_IMAGE_LIMITS,
 	},
 	zai: {
 		input: ["text", "image"],
@@ -370,6 +381,7 @@ const KNOWN: Readonly<Record<string, KnownSpec>> = Object.fromEntries(
 		row("deepseek-v4.1-flash", "DeepSeek", "openai-completions", 1_048_576, 384_000, c(0.3, 1.2, 0.006, 0), P.plain, {
 			thinkingLevelMap: DEEPSEEK_THINKING,
 			compat: DEEPSEEK_COMPAT,
+			inputLimits: LEAN_IMAGE_LIMITS,
 		}),
 		row("qwen3.8-flash", "Qwen", "openai-completions", 1_000_000, 131_072, c(0.16, 0.47, 0.016, 0.16), P.plain, {
 			thinkingLevelMap: QWEN_THINKING,
@@ -422,6 +434,7 @@ const KNOWN: Readonly<Record<string, KnownSpec>> = Object.fromEntries(
 		row("deepseek-v4.1-flash-free", "DeepSeek", "openai-completions", 200_000, 32_000, c(0, 0, 0, 0), P.plain, {
 			thinkingLevelMap: DEEPSEEK_THINKING,
 			compat: DEEPSEEK_COMPAT,
+			inputLimits: LEAN_IMAGE_LIMITS,
 		}),
 		row("hy4-flash-free", "Other", "openai-completions", 1_048_576, 128_000, c(0, 0, 0, 0), P.plain, {
 			thinkingLevelMap: HY4_THINKING,
@@ -501,6 +514,7 @@ const FAMILIES: readonly FamilyRule[] = [
 		maxTokens: 270_000,
 		thinkingLevelMap: MUSE_EMBER_THINKING,
 		compat: { sessionAffinityFormat: "openai-nosession" },
+		inputLimits: LEAN_IMAGE_LIMITS,
 	},
 	{
 		test: /^muse/i,
@@ -534,6 +548,7 @@ const FAMILIES: readonly FamilyRule[] = [
 		maxTokens: 64_000,
 		thinkingLevelMap: DEEPSEEK_THINKING,
 		compat: DEEPSEEK_COMPAT,
+		inputLimits: LEAN_IMAGE_LIMITS,
 	},
 	{
 		test: /^glm/i,
@@ -616,6 +631,7 @@ const FAMILIES: readonly FamilyRule[] = [
 		contextWindow: 1_048_576,
 		maxTokens: 270_000,
 		thinkingLevelMap: MUSE_EMBER_THINKING,
+		inputLimits: LEAN_IMAGE_LIMITS,
 	},
 	{
 		test: /^muse/i,
